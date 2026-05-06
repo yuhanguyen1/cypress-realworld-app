@@ -55,6 +55,14 @@ router.delete(
   (req, res) => {
     const { bankAccountId } = req.params;
 
+    const existing = getBankAccountById(bankAccountId);
+    if (!existing) {
+      return res.sendStatus(404);
+    }
+    if (existing.userId !== req.user?.id) {
+      return res.sendStatus(403);
+    }
+
     const account = removeBankAccountById(bankAccountId);
 
     res.status(200);

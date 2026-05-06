@@ -176,6 +176,94 @@ describe("Transactions", () => {
     expect(updatedTransaction.requestStatus).toEqual("rejected");
   });
 
+  it("rejecting a pending request leaves balances and status untouched", () => {
+    const sender: User = getAllUsers()[0];
+    const receiver: User = getAllUsers()[1];
+    const senderBankAccount = getBankAccountsByUserId(sender.id)[0];
+
+    const request = createTransaction(sender.id, "request", {
+      source: senderBankAccount.id!,
+      senderId: sender.id,
+      receiverId: receiver.id,
+      description: `Request: ${sender.id} from ${receiver.id}`,
+      amount: getFakeAmount(1, 5),
+      privacyLevel: DefaultPrivacyLevel.public,
+      status: TransactionStatus.pending,
+    });
+
+    const senderBalanceBefore = getUserById(sender.id).balance;
+    const receiverBalanceBefore = getUserById(receiver.id).balance;
+
+    updateTransactionById(request.id, {
+      requestStatus: TransactionRequestStatus.rejected,
+    });
+
+    const updated = getTransactionById(request.id);
+    expect(updated.requestStatus).toEqual("rejected");
+    expect(updated.status).toEqual(TransactionStatus.pending);
+    expect(getUserById(sender.id).balance).toEqual(senderBalanceBefore);
+    expect(getUserById(receiver.id).balance).toEqual(receiverBalanceBefore);
+  });
+
+  it("accepting a pending request transfers from receiver to sender and completes it", () => {
+    const sender: User = getAllUsers()[0];
+    const receiver: User = getAllUsers()[1];
+    const senderBankAccount = getBankAccountsByUserId(sender.id)[0];
+
+    const request = createTransaction(sender.id, "request", {
+      source: senderBankAccount.id!,
+      senderId: sender.id,
+      receiverId: receiver.id,
+      description: `Request: ${sender.id} from ${receiver.id}`,
+      amount: getFakeAmount(1, 5),
+      privacyLevel: DefaultPrivacyLevel.public,
+      status: TransactionStatus.pending,
+    });
+
+    const senderBalanceBefore = getUserById(sender.id).balance;
+    const receiverBalanceBefore = getUserById(receiver.id).balance;
+
+    updateTransactionById(request.id, {
+      requestStatus: TransactionRequestStatus.accepted,
+    });
+
+    const updated = getTransactionById(request.id);
+    expect(updated.requestStatus).toEqual("accepted");
+    expect(updated.status).toEqual(TransactionStatus.complete);
+    expect(getUserById(sender.id).balance).toEqual(senderBalanceBefore + request.amount);
+    expect(getUserById(receiver.id).balance).toEqual(receiverBalanceBefore - request.amount);
+  });
+
+  it("re-accepting an already-accepted request does not double-transfer", () => {
+    const sender: User = getAllUsers()[0];
+    const receiver: User = getAllUsers()[1];
+    const senderBankAccount = getBankAccountsByUserId(sender.id)[0];
+
+    const request = createTransaction(sender.id, "request", {
+      source: senderBankAccount.id!,
+      senderId: sender.id,
+      receiverId: receiver.id,
+      description: `Request: ${sender.id} from ${receiver.id}`,
+      amount: getFakeAmount(),
+      privacyLevel: DefaultPrivacyLevel.public,
+      status: TransactionStatus.pending,
+    });
+
+    updateTransactionById(request.id, {
+      requestStatus: TransactionRequestStatus.accepted,
+    });
+
+    const senderBalanceAfterFirstAccept = getUserById(sender.id).balance;
+    const receiverBalanceAfterFirstAccept = getUserById(receiver.id).balance;
+
+    updateTransactionById(request.id, {
+      requestStatus: TransactionRequestStatus.accepted,
+    });
+
+    expect(getUserById(sender.id).balance).toEqual(senderBalanceAfterFirstAccept);
+    expect(getUserById(receiver.id).balance).toEqual(receiverBalanceAfterFirstAccept);
+  });
+
   it("should accept (update) a transaction", () => {
     const user: User = getAllUsers()[0];
 

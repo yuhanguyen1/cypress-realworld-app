@@ -74,11 +74,30 @@ describe("Bank Accounts API", function () {
   });
 
   context("DELETE /contacts/:bankAccountId", function () {
-    it("deletes a bank account", function () {
-      const { id: bankAccountId } = ctx.bankAccounts![0];
-      cy.request("DELETE", `${apiBankAccounts}/${bankAccountId}`).then((response) => {
+    it("deletes a bank account owned by the authenticated user", function () {
+      const ownAccount = ctx.bankAccounts!.find((a) => a.userId === ctx.authenticatedUser!.id)!;
+      cy.request("DELETE", `${apiBankAccounts}/${ownAccount.id}`).then((response) => {
         expect(response.status).to.eq(200);
       });
+    });
+
+    it("returns 403 when deleting another user's bank account", function () {
+      const otherUsersAccount = ctx.bankAccounts!.find(
+        (a) => a.userId !== ctx.authenticatedUser!.id
+      )!;
+      cy.request({
+        method: "DELETE",
+        url: `${apiBankAccounts}/${otherUsersAccount.id}`,
+        failOnStatusCode: false,
+      }).then((response) => {
+        expect(response.status).to.eq(403);
+      });
+
+      cy.database("find", "bankaccounts", { id: otherUsersAccount.id }).then(
+        (after: BankAccount) => {
+          expect(after.isDeleted).to.eq(false);
+        }
+      );
     });
   });
 
@@ -134,16 +153,38 @@ describe("Bank Accounts API", function () {
         expect(response.body.data.createBankAccount.userId).to.eq(userId);
       });
     });
-    it("deletes a bank account", function () {
-      const { id: bankAccountId } = ctx.bankAccounts![0];
+    it("deletes a bank account owned by the authenticated user", function () {
+      const ownAccount = ctx.bankAccounts!.find((a) => a.userId === ctx.authenticatedUser!.id)!;
       cy.request("POST", `${apiGraphQL}`, {
         query: `mutation deleteBankAccount ($id: ID!) {
           deleteBankAccount(id: $id)
         }`,
-        variables: { id: bankAccountId },
+        variables: { id: ownAccount.id },
       }).then((response) => {
         expect(response.status).to.eq(200);
+        expect(response.body.data.deleteBankAccount).to.eq(true);
       });
+    });
+
+    it("does not delete another user's bank account via mutation", function () {
+      const otherUsersAccount = ctx.bankAccounts!.find(
+        (a) => a.userId !== ctx.authenticatedUser!.id
+      )!;
+      cy.request("POST", `${apiGraphQL}`, {
+        query: `mutation deleteBankAccount ($id: ID!) {
+          deleteBankAccount(id: $id)
+        }`,
+        variables: { id: otherUsersAccount.id },
+      }).then((response) => {
+        expect(response.status).to.eq(200);
+        expect(response.body.data.deleteBankAccount).to.eq(false);
+      });
+
+      cy.database("find", "bankaccounts", { id: otherUsersAccount.id }).then(
+        (after: BankAccount) => {
+          expect(after.isDeleted).to.eq(false);
+        }
+      );
     });
   });
 });

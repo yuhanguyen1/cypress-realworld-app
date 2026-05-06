@@ -7,6 +7,7 @@ import {
   createTransaction,
   updateTransactionById,
   getPublicTransactionsDefaultSort,
+  getTransactionById,
   getTransactionByIdForApi,
   getTransactionsForUserForApi,
   getPublicTransactionsByQuery,
@@ -174,6 +175,14 @@ router.patch(
   validateMiddleware([shortIdValidation("transactionId"), ...isTransactionPatchValidator]),
   (req, res) => {
     const { transactionId } = req.params;
+
+    const transaction = getTransactionById(transactionId);
+    if (!transaction) {
+      return res.sendStatus(404);
+    }
+    if (transaction.receiverId !== req.user?.id) {
+      return res.sendStatus(403);
+    }
 
     /* istanbul ignore next */
     updateTransactionById(transactionId, req.body);

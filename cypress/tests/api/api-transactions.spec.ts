@@ -203,14 +203,162 @@ describe("Transactions API", function () {
         expect(response.body.transaction.requestStatus).to.eq("pending");
       });
     });
+
+    it("rejects a payment with a negative amount", function () {
+      cy.request({
+        method: "POST",
+        url: `${apiTransactions}`,
+        failOnStatusCode: false,
+        body: {
+          transactionType: "payment",
+          source: ctx.bankAccountId,
+          receiverId: ctx.receiver!.id,
+          description: "exploit attempt",
+          amount: -50,
+          privacyLevel: "public",
+        },
+      }).then((response) => {
+        expect(response.status).to.eq(422);
+      });
+    });
+
+    it("rejects a payment with a zero amount", function () {
+      cy.request({
+        method: "POST",
+        url: `${apiTransactions}`,
+        failOnStatusCode: false,
+        body: {
+          transactionType: "payment",
+          source: ctx.bankAccountId,
+          receiverId: ctx.receiver!.id,
+          description: "zero amount",
+          amount: 0,
+          privacyLevel: "public",
+        },
+      }).then((response) => {
+        expect(response.status).to.eq(422);
+      });
+    });
+
+    it("a rejected negative-amount request does not move money", function () {
+      cy.database("find", "users", { id: ctx.authenticatedUser!.id }).then((senderBefore: User) => {
+        cy.database("find", "users", { id: ctx.receiver!.id }).then((receiverBefore: User) => {
+          cy.request({
+            method: "POST",
+            url: `${apiTransactions}`,
+            failOnStatusCode: false,
+            body: {
+              transactionType: "payment",
+              source: ctx.bankAccountId,
+              receiverId: ctx.receiver!.id,
+              description: "exploit attempt",
+              amount: -1000,
+              privacyLevel: "public",
+            },
+          }).then(() => {
+            cy.database("find", "users", { id: ctx.authenticatedUser!.id }).then(
+              (senderAfter: User) => {
+                expect(senderAfter.balance).to.eq(senderBefore.balance);
+              }
+            );
+            cy.database("find", "users", { id: ctx.receiver!.id }).then((receiverAfter: User) => {
+              expect(receiverAfter.balance).to.eq(receiverBefore.balance);
+            });
+          });
+        });
+      });
+    });
   });
 
   context("PATCH /transactions/:transactionId", function () {
-    it("updates a transaction", function () {
-      cy.request("PATCH", `${apiTransactions}/${ctx.transactionId}`, {
-        requestStatus: "rejected",
-      }).then((response) => {
-        expect(response.status).to.eq(204);
+    it("updates a transaction the authenticated user received", function () {
+      cy.database("filter", "transactions", {
+        receiverId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      }).then((transactions: Transaction[]) => {
+        cy.request("PATCH", `${apiTransactions}/${transactions[0].id}`, {
+          requestStatus: "rejected",
+        }).then((response) => {
+          expect(response.status).to.eq(204);
+        });
+      });
+    });
+
+    it("rejecting a pending request does not move money", function () {
+      cy.database("filter", "transactions", {
+        receiverId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      }).then((transactions: Transaction[]) => {
+        const target = transactions[0];
+        cy.database("find", "users", { id: target.senderId }).then((senderBefore: User) => {
+          cy.database("find", "users", { id: target.receiverId }).then((receiverBefore: User) => {
+            cy.request("PATCH", `${apiTransactions}/${target.id}`, {
+              requestStatus: "rejected",
+            }).then(() => {
+              cy.database("find", "users", { id: target.senderId }).then((senderAfter: User) => {
+                cy.database("find", "users", { id: target.receiverId }).then(
+                  (receiverAfter: User) => {
+                    expect(senderAfter.balance).to.eq(senderBefore.balance);
+                    expect(receiverAfter.balance).to.eq(receiverBefore.balance);
+                  }
+                );
+                cy.database("find", "transactions", { id: target.id }).then(
+                  (after: Transaction) => {
+                    expect(after.requestStatus).to.eq("rejected");
+                    expect(after.status).to.eq("pending");
+                  }
+                );
+              });
+            });
+          });
+        });
+      });
+    });
+
+    it("accepting a pending request transfers funds from receiver to sender", function () {
+      cy.database("filter", "transactions", {
+        receiverId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      }).then((transactions: Transaction[]) => {
+        const target = transactions[0];
+        cy.database("find", "users", { id: target.senderId }).then((senderBefore: User) => {
+          cy.database("find", "users", { id: target.receiverId }).then((receiverBefore: User) => {
+            cy.request("PATCH", `${apiTransactions}/${target.id}`, {
+              requestStatus: "accepted",
+            }).then(() => {
+              cy.database("find", "users", { id: target.senderId }).then((senderAfter: User) => {
+                cy.database("find", "users", { id: target.receiverId }).then(
+                  (receiverAfter: User) => {
+                    expect(senderAfter.balance).to.eq(senderBefore.balance + target.amount);
+                    expect(receiverAfter.balance).to.eq(receiverBefore.balance - target.amount);
+                  }
+                );
+                cy.database("find", "transactions", { id: target.id }).then(
+                  (after: Transaction) => {
+                    expect(after.requestStatus).to.eq("accepted");
+                    expect(after.status).to.eq("complete");
+                  }
+                );
+              });
+            });
+          });
+        });
+      });
+    });
+
+    it("returns 403 when a non-receiver attempts to PATCH", function () {
+      cy.database("filter", "transactions", {
+        senderId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      }).then((transactions: Transaction[]) => {
+        cy.request({
+          method: "PATCH",
+          url: `${apiTransactions}/${transactions[0].id}`,
+          failOnStatusCode: false,
+          body: { requestStatus: "accepted" },
+        }).then((response) => {
+          expect(response.status).to.eq(403);
+        });
       });
     });
 
