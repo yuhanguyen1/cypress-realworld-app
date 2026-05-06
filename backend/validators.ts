@@ -76,6 +76,7 @@ export const isTransactionQSValidator = [
   query("rangeEndTs").optional({ checkFalsy: true }).isString().trim(),
   query("amountMax").optional({ checkFalsy: true }).isNumeric().trim(),
   query("amountMin").optional({ checkFalsy: true }).isNumeric().trim(),
+  query("q").optional({ checkFalsy: true }).isString().trim(),
 ];
 
 export const isTransactionPayloadValidator = [
@@ -91,6 +92,11 @@ export const isTransactionPatchValidator = [body("requestStatus").isIn(RequestSt
 
 export const isTransactionPublicQSValidator = [
   query("order").optional({ checkFalsy: true }).isIn(["default"]),
+  query("q").optional({ checkFalsy: true }).isString().trim(),
+  query("rangeStartTs").optional({ checkFalsy: true }).isString().trim(),
+  query("rangeEndTs").optional({ checkFalsy: true }).isString().trim(),
+  query("amountMax").optional({ checkFalsy: true }).isNumeric().trim(),
+  query("amountMin").optional({ checkFalsy: true }).isNumeric().trim(),
 ];
 
 export const isCommentValidator = body("content").isString().trim();

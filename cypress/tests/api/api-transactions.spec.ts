@@ -109,6 +109,68 @@ describe("Transactions API", function () {
     });
   });
 
+  context("GET /transactions?q=", function () {
+    it("filters user transactions by description / sender name / receiver name", function () {
+      cy.database("filter", "transactions", {
+        senderId: ctx.authenticatedUser!.id,
+      }).then((transactions: Transaction[]) => {
+        const transaction = transactions[0];
+        const word = (transaction.description || "")
+          .split(/\s+/)
+          .find((w) => w.replace(/[^a-zA-Z]/g, "").length >= 4);
+        const needle = (word || "the").replace(/[^a-zA-Z]/g, "").toLowerCase();
+
+        cy.request({
+          method: "GET",
+          url: `${apiTransactions}`,
+          qs: { q: needle },
+        }).then((response) => {
+          expect(response.status).to.eq(200);
+          expect(response.body.results).to.have.length.greaterThan(0);
+          response.body.results.forEach((t: any) => {
+            expect(t).to.satisfy(isSenderOrReceiver);
+            const haystack =
+              `${t.description} ${t.senderName} ${t.receiverName} ${t.amount}`.toLowerCase();
+            expect(haystack).to.include(needle);
+          });
+        });
+      });
+    });
+
+    it("returns no results when search query matches nothing", function () {
+      cy.request({
+        method: "GET",
+        url: `${apiTransactions}`,
+        qs: { q: "zzz_no_match_zzz" },
+      }).then((response) => {
+        expect(response.status).to.eq(200);
+        expect(response.body.results).to.have.length(0);
+      });
+    });
+
+    it("filters /transactions/public results by query", function () {
+      cy.request({
+        method: "GET",
+        url: `${apiTransactions}/public`,
+        qs: { q: "zzz_no_match_zzz" },
+      }).then((response) => {
+        expect(response.status).to.eq(200);
+        expect(response.body.results).to.have.length(0);
+      });
+    });
+
+    it("filters /transactions/contacts results by query", function () {
+      cy.request({
+        method: "GET",
+        url: `${apiTransactions}/contacts`,
+        qs: { q: "zzz_no_match_zzz" },
+      }).then((response) => {
+        expect(response.status).to.eq(200);
+        expect(response.body.results).to.have.length(0);
+      });
+    });
+  });
+
   context("POST /transactions", function () {
     it("creates a new payment", function () {
       cy.request("POST", `${apiTransactions}`, {

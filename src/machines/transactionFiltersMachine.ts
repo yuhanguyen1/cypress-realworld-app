@@ -14,6 +14,12 @@ interface FilterSchema {
         filter: {};
       };
     };
+    query: {
+      states: {
+        none: {};
+        filter: {};
+      };
+    };
   };
 }
 
@@ -27,14 +33,20 @@ type AmountFilterEvent = {
   amountMin: string;
   amountMax: string;
 };
+type QueryFilterEvent = { type: "QUERY_FILTER"; q: string };
 type DateResetEvent = { type: "DATE_RESET" };
 type AmountResetEvent = { type: "AMOUNT_RESET" };
+type QueryResetEvent = { type: "QUERY_RESET" };
+type ClearAllEvent = { type: "CLEAR_ALL" };
 type FilterEvents =
   | { type: "NONE" }
   | DateFilterEvent
   | AmountFilterEvent
+  | QueryFilterEvent
   | DateResetEvent
-  | AmountResetEvent;
+  | AmountResetEvent
+  | QueryResetEvent
+  | ClearAllEvent;
 
 export interface FilterContext {}
 
@@ -43,6 +55,11 @@ export const transactionFiltersMachine = Machine<FilterContext, FilterSchema, Fi
     id: "filters",
     type: "parallel",
     context: {},
+    on: {
+      CLEAR_ALL: {
+        target: [".dateRange.none", ".amountRange.none", ".query.none"],
+      },
+    },
     states: {
       dateRange: {
         initial: "none",
@@ -79,6 +96,24 @@ export const transactionFiltersMachine = Machine<FilterContext, FilterSchema, Fi
           },
         },
       },
+      query: {
+        initial: "none",
+        states: {
+          none: {
+            entry: "resetQuery",
+            on: {
+              QUERY_FILTER: "filter",
+            },
+          },
+          filter: {
+            entry: "setQuery",
+            on: {
+              QUERY_RESET: "none",
+              QUERY_FILTER: "filter",
+            },
+          },
+        },
+      },
     },
   },
   {
@@ -98,6 +133,12 @@ export const transactionFiltersMachine = Machine<FilterContext, FilterSchema, Fi
       resetAmountRange: assign((ctx: FilterContext, event: any) => ({
         amountMin: undefined,
         amountMax: undefined,
+      })),
+      setQuery: assign((ctx: FilterContext, event: any) => ({
+        q: event.q,
+      })),
+      resetQuery: assign((ctx: FilterContext, event: any) => ({
+        q: undefined,
       })),
     },
   }

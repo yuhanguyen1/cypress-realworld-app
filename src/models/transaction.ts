@@ -80,6 +80,7 @@ type TransactionQueryBase = {
   status?: TransactionStatus;
   limit?: number;
   page?: number;
+  q?: string;
 };
 
 export type TransactionQueryPayload = Partial<TransactionQueryBase>;
@@ -92,10 +93,12 @@ export type TransactionAmountRangePayload = Partial<
   Pick<TransactionQueryPayload, "amountMin" | "amountMax">
 >;
 
+export type TransactionSearchPayload = Partial<Pick<TransactionQueryPayload, "q">>;
+
 export type TransactionPaginationPayload = Partial<Pick<TransactionQueryPayload, "page" | "limit">>;
 
 export type TransactionClearFiltersPayload = {
-  filterType: "date" | "amount";
+  filterType: "date" | "amount" | "query";
 };
 
 export type TransactionPagination = {

@@ -46,4 +46,45 @@ describe("Transactions Container", () => {
     cy.get("[data-test*=empty-list-header]").should("not.exist");
     cy.get(".MuiListSubheader-root").should("contain", "Personal");
   });
+
+  it("sends q in the request when typing in the search input", () => {
+    cy.intercept("http://localhost:3001/transactions/public*", {
+      fixture: "public-transactions.json",
+    }).as("publicReq");
+
+    cy.mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <TransactionsContainer />
+      </MemoryRouter>
+    );
+
+    cy.wait("@publicReq");
+
+    cy.get("[data-test=transaction-list-filter-search-input]").type("coffee");
+
+    cy.wait("@publicReq").its("request.url").should("include", "q=coffee");
+  });
+
+  it("clear-all button resets the search input and refetches without filter params", () => {
+    cy.intercept("http://localhost:3001/transactions/public*", {
+      fixture: "public-transactions.json",
+    }).as("publicReq");
+
+    cy.mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <TransactionsContainer />
+      </MemoryRouter>
+    );
+
+    cy.wait("@publicReq");
+
+    cy.get("[data-test=transaction-list-filter-search-input]").type("coffee");
+    cy.wait("@publicReq").its("request.url").should("include", "q=coffee");
+
+    cy.get("[data-test=transaction-list-filter-clear-all-button]").click();
+    cy.wait("@publicReq").its("request.url").should("not.include", "q=");
+    cy.get("[data-test=transaction-list-filter-search-input]")
+      .find("input")
+      .should("have.value", "");
+  });
 });

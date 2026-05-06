@@ -8,6 +8,7 @@ import {
   TransactionQueryPayload,
   TransactionDateRangePayload,
   TransactionAmountRangePayload,
+  TransactionSearchPayload,
   LikeNotification,
   CommentNotification,
   ValuePiece,
@@ -155,6 +156,13 @@ export const getAmountQueryFields = (query: TransactionAmountRangePayload) =>
 export const omitAmountQueryFields = (query: TransactionQueryPayload) =>
   omit(["amountMin", "amountMax"], query);
 
+export const hasSearchQueryField = (query: TransactionQueryPayload | TransactionSearchPayload) =>
+  has("q", query) && !isEmpty(get("q", query));
+
+export const getSearchQueryField = (query: TransactionSearchPayload) => pick(["q"], query);
+
+export const omitSearchQueryField = (query: TransactionQueryPayload) => omit(["q"], query);
+
 /* istanbul ignore next */
 export const hasPaginationQueryFields = (
   query: TransactionQueryPayload | TransactionAmountRangePayload
@@ -172,7 +180,12 @@ export const getQueryWithoutAmountFields = (query: TransactionQueryPayload) =>
   query && hasAmountQueryFields(query) ? omitAmountQueryFields(query) : query;
 
 export const getQueryWithoutFilterFields = (query: TransactionQueryPayload) =>
-  flow(omitAmountQueryFields, omitDateQueryFields, omitPaginationQueryFields)(query);
+  flow(
+    omitAmountQueryFields,
+    omitDateQueryFields,
+    omitPaginationQueryFields,
+    omitSearchQueryField
+  )(query);
 
 /* istanbul ignore next */
 export const padAmountWithZeros = (number: number) => Math.ceil(number * 1000);

@@ -384,6 +384,103 @@ describe("Transaction Feed", function () {
     });
   });
 
+  describe("filters transaction feeds by search query", function () {
+    const pickNeedle = (description: string) => {
+      const word = (description || "")
+        .split(/\s+/)
+        .find((w) => w.replace(/[^a-zA-Z]/g, "").length >= 4);
+      return (word || description || "a").replace(/[^a-zA-Z]/g, "").toLowerCase();
+    };
+
+    _.each(feedViews, (feed, feedName) => {
+      it(`searches ${feedName} transaction feed by description / participant name`, function () {
+        cy.getBySelLike(feed.tab).click({ force: true });
+        cy.getBySelLike(feed.tab).should("have.class", "Mui-selected");
+
+        cy.wait(`@${feed.routeAlias}`).its("response.body.results").as("unfilteredResults");
+
+        cy.get<TransactionResponseItem[]>("@unfilteredResults").then((unfilteredResults) => {
+          // Pick a needle from a real transaction so we know matches exist
+          const sample = unfilteredResults[0];
+          const needle = pickNeedle(sample.description);
+
+          cy.getBySel("transaction-list-filter-search-input").type(needle);
+
+          cy.wait(`@${feed.routeAlias}`).then((interception) => {
+            const url = new URL(interception.request.url);
+            expect(url.searchParams.get("q")).to.equal(needle);
+
+            const transactions = interception.response!.body.results as TransactionResponseItem[];
+            transactions.forEach((t) => {
+              const haystack =
+                `${t.description} ${t.senderName} ${t.receiverName} ${t.amount}`.toLowerCase();
+              expect(
+                haystack,
+                `transaction ${t.id} should contain needle "${needle}"`
+              ).to.include(needle);
+            });
+            cy.visualSnapshot(`Search Filtered ${feedName} Transactions`);
+          });
+
+          cy.log("Clearing search via the input × button. Data set should revert");
+          cy.getBySel("transaction-list-filter-search-clear-button").click();
+          cy.getBySel("transaction-list-filter-search-input")
+            .find("input")
+            .should("have.value", "");
+
+          cy.get("@unfilteredResults").then((unfilteredResults) => {
+            cy.wait(`@${feed.routeAlias}`)
+              .its("response.body.results")
+              .should("deep.equal", unfilteredResults);
+            cy.visualSnapshot(`Cleared Search ${feedName} Transactions`);
+          });
+        });
+      });
+
+      it(`shows empty state when search has no matches in ${feedName} feed`, function () {
+        cy.getBySelLike(feed.tab).click({ force: true });
+        cy.wait(`@${feed.routeAlias}`);
+
+        cy.getBySel("transaction-list-filter-search-input").type("zzz_no_match_zzz");
+
+        cy.wait(`@${feed.routeAlias}`)
+          .its("response.body.results")
+          .should("have.length", 0);
+
+        cy.getBySelLike("transaction-item").should("have.length", 0);
+        cy.getBySel("empty-list-header").should("contain", "No Transactions");
+        cy.visualSnapshot(`No ${feedName} Transactions Match Search`);
+      });
+    });
+  });
+
+  describe("clear all filters", function () {
+    it("clears search, date range, and amount range with one click", function () {
+      cy.getBySelLike(feedViews.public.tab).click({ force: true });
+      cy.wait(`@${feedViews.public.routeAlias}`);
+
+      // Apply search + amount range together
+      cy.getBySel("transaction-list-filter-search-input").type("the");
+      cy.wait(`@${feedViews.public.routeAlias}`);
+
+      cy.setTransactionAmountRange(100, 800);
+      cy.wait(`@${feedViews.public.routeAlias}`);
+
+      cy.getBySel("transaction-list-filter-clear-all-button").should("be.visible").click({ force: true });
+
+      cy.wait(`@${feedViews.public.routeAlias}`).then((interception) => {
+        const url = new URL(interception.request.url);
+        expect(url.searchParams.get("q")).to.be.null;
+        expect(url.searchParams.get("amountMin")).to.be.null;
+        expect(url.searchParams.get("amountMax")).to.be.null;
+      });
+
+      cy.getBySel("transaction-list-filter-search-input").find("input").should("have.value", "");
+      cy.getBySel("transaction-list-filter-clear-all-button").should("not.exist");
+      cy.visualSnapshot("Clear All Filters");
+    });
+  });
+
   describe("Feed Item Visibility", () => {
     it("mine feed only shows personal transactions", function () {
       cy.database("filter", "contacts", { userId: ctx.user!.id }).then((contacts: Contact[]) => {

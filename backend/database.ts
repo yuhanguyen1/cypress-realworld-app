@@ -57,6 +57,8 @@ import {
   getDateQueryFields,
   hasAmountQueryFields,
   getAmountQueryFields,
+  hasSearchQueryField,
+  getSearchQueryField,
   getQueryWithoutFilterFields,
   getPayAppCreditedAmount,
   isRequestTransaction,
@@ -387,13 +389,18 @@ export const getAllTransactionsForUserByObj = curry((userId: string, query?: obj
     },
   ]);
 
-  if (query && (hasDateQueryFields(query) || hasAmountQueryFields(query))) {
+  if (
+    query &&
+    (hasDateQueryFields(query) || hasAmountQueryFields(query) || hasSearchQueryField(query))
+  ) {
     const { dateRangeStart, dateRangeEnd } = getDateQueryFields(query);
     const { amountMin, amountMax } = getAmountQueryFields(query);
+    const { q } = getSearchQueryField(query);
 
     return flow(
       transactionsWithinDateRange(dateRangeStart!, dateRangeEnd!),
-      transactionsWithinAmountRange(amountMin!, amountMax!)
+      transactionsWithinAmountRange(amountMin!, amountMax!),
+      transactionsMatchingSearch(q!)
     )(userTransactions);
   }
   return userTransactions;
@@ -428,6 +435,35 @@ export const transactionsWithinDateRange = curry(
     );
   }
 );
+
+export const transactionsMatchingSearch = curry((q: string, transactions: Transaction[]) => {
+  if (!q || !q.trim()) {
+    return transactions;
+  }
+
+  const needle = q.trim().toLowerCase();
+  const numericNeedle = needle.replace(/[^0-9.]/g, "");
+
+  return filter((transaction: Transaction) => {
+    const description = (transaction.description || "").toLowerCase();
+    const receiverName = getFullNameForUser(transaction.receiverId).toLowerCase();
+    const senderName = getFullNameForUser(transaction.senderId).toLowerCase();
+
+    if (
+      description.includes(needle) ||
+      receiverName.includes(needle) ||
+      senderName.includes(needle)
+    ) {
+      return true;
+    }
+
+    if (numericNeedle && String(transaction.amount).includes(numericNeedle)) {
+      return true;
+    }
+
+    return false;
+  }, transactions);
+});
 
 export const getTransactionsForUserByObj = curry((userId: string, query: object) =>
   flow(getAllTransactionsForUserByObj(userId), uniqBy("id"))(query)
@@ -467,15 +503,20 @@ export const getPublicTransactionsDefaultSort = (userId: string) => ({
 });
 
 export const getPublicTransactionsByQuery = (userId: string, query: TransactionQueryPayload) => {
-  if (query && (hasDateQueryFields(query) || hasAmountQueryFields(query))) {
+  if (
+    query &&
+    (hasDateQueryFields(query) || hasAmountQueryFields(query) || hasSearchQueryField(query))
+  ) {
     const { dateRangeStart, dateRangeEnd } = getDateQueryFields(query);
     const { amountMin, amountMax } = getAmountQueryFields(query);
+    const { q } = getSearchQueryField(query);
 
     return {
       contactsTransactions: getTransactionsForUserContacts(userId, query),
       publicTransactions: flow(
         transactionsWithinDateRange(dateRangeStart!, dateRangeEnd!),
-        transactionsWithinAmountRange(amountMin!, amountMax!)
+        transactionsWithinAmountRange(amountMin!, amountMax!),
+        transactionsMatchingSearch(q!)
       )(getNonContactPublicTransactionsForApi(userId)),
     };
   } else {
